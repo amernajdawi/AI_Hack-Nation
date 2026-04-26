@@ -34,6 +34,6 @@ async def supplier_lookup(materials: list[str], llm: LiteLLMGateway) -> list[dic
                 "content": _PROMPT.format(materials="\n".join(f"- {m}" for m in materials)),
             }
         ],
-        temperature=0.1,
+        temperature=0.0,
     )
     return json.loads(raw.strip())

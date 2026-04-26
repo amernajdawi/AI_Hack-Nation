@@ -80,6 +80,7 @@ class LiteLLMGateway:
             "temperature": config.temperature,
             "max_tokens": config.max_tokens,
             "top_p": config.top_p,
+            "seed": 42,
         }
         if config.reasoning_effort:
             kwargs["reasoning_effort"] = config.reasoning_effort
@@ -117,6 +118,7 @@ class LiteLLMGateway:
             messages=messages,
             temperature=temperature if temperature is not None else cfg.temperature,
             max_tokens=max_tokens or cfg.max_tokens,
+            seed=42,
         )
         return response.choices[0].message.content
 

@@ -72,6 +72,13 @@ async def trigger_plan_generation(
             detail="Question analysis must complete before generating a plan.",
         )
 
+    # If the plan is already complete or currently generating, don't re-run
+    current_status = doc.get("status", "")
+    if current_status == "complete":
+        return {"task_id": experiment_id, "experiment_id": experiment_id, "status": "complete"}
+    if current_status == "generating":
+        return {"task_id": experiment_id, "experiment_id": experiment_id, "status": "generating"}
+
     q = doc["question"]
     parts = [
         q.get("raw_text", ""),

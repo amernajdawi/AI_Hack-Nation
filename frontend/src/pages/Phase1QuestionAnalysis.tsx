@@ -66,7 +66,7 @@ export function Phase1QuestionAnalysis() {
   const isAnalysing = status === "pending" || status === "analysing";
   const isFailed = status === "failed";
   const isDone = !!analysis;
-  const errorMessage = (expData as { error?: string } | undefined)?.error ?? createMutation.error?.message;
+  const errorMessage = expData?.error_message ?? createMutation.error?.message;
 
   const handleSubmit = useCallback(() => {
     if (!input.trim() || createMutation.isPending) return;

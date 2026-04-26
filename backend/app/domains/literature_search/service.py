@@ -5,7 +5,12 @@ import json
 import logging
 from datetime import datetime, timezone
 
-from app.cache.client import get_cached_novelty, set_cached_novelty
+from app.cache.client import (
+    get_cached_novelty,
+    get_cached_novelty_by_content,
+    set_cached_novelty,
+    set_cached_novelty_by_content,
+)
 from app.shared.llm import LiteLLMGateway
 
 from .models import NoveltyResult, NoveltySignal
@@ -34,9 +39,17 @@ class LiteratureSearchService:
         self, experiment_id: str, query: str, domain: str
     ) -> None:
         """Check novelty with Redis cache — skip re-running if result already cached."""
+        # Check experiment-scoped cache first, then content-addressed cache
         cached = await get_cached_novelty(experiment_id)
+        if not cached:
+            cached = await get_cached_novelty_by_content(query)
         if cached:
             logger.info("Novelty cache hit", extra={"experiment_id": experiment_id})
+            # Ensure MongoDB status is in sync even on cache hit (task already set it to "searching")
+            await self._repo.save_novelty_result(
+                experiment_id=experiment_id,
+                result=NoveltyResult.model_validate(cached),
+            )
             return
 
         all_results: list[SearchResult] = []
@@ -58,7 +71,7 @@ class LiteratureSearchService:
             return
 
         results_text = "\n".join(
-            f"[{i}] {r.title} ({r.year}) — {r.abstract[:200]}"
+            f"[{i}] {r.title} ({r.year})\n    URL: {r.url}\n    {r.abstract[:800]}"
             for i, r in enumerate(all_results)
         )
         raw = await self._llm.call(
@@ -67,7 +80,14 @@ class LiteratureSearchService:
             domain=domain,
             results=results_text,
         )
-        data = json.loads(str(raw).strip())
+        try:
+            data = json.loads(str(raw).strip())
+        except (json.JSONDecodeError, ValueError):
+            logger.warning(
+                "LLM returned invalid JSON for novelty filter; defaulting to not_found",
+                extra={"experiment_id": experiment_id},
+            )
+            data = {}
         signal = NoveltySignal(data.get("signal", "not_found"))
         indices: list[int] = data.get("relevant_indices", [])
         references = [all_results[i] for i in indices if i < len(all_results)]
@@ -79,6 +99,7 @@ class LiteratureSearchService:
         )
         await self._repo.save_novelty_result(experiment_id=experiment_id, result=result)
         await set_cached_novelty(experiment_id, result.model_dump(mode="json"))
+        await set_cached_novelty_by_content(query, result.model_dump(mode="json"))
         logger.info(
             "Novelty check complete",
             extra={"experiment_id": experiment_id, "signal": signal.value},

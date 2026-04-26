@@ -27,6 +27,6 @@ async def reagent_search(context: str, llm: LiteLLMGateway) -> list[dict]:
     """Identify required reagents with catalog numbers and suppliers."""
     raw = await llm.complete(
         messages=[{"role": "user", "content": _PROMPT.format(context=context)}],
-        temperature=0.1,
+        temperature=0.0,
     )
     return json.loads(raw.strip())

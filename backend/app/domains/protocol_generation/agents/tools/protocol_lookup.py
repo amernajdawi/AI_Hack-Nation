@@ -27,6 +27,6 @@ async def protocol_lookup(query: str, llm: LiteLLMGateway) -> list[dict]:
     """Look up experimental protocols from published repositories."""
     raw = await llm.complete(
         messages=[{"role": "user", "content": _PROMPT.format(query=query)}],
-        temperature=0.1,
+        temperature=0.0,
     )
     return json.loads(raw.strip())

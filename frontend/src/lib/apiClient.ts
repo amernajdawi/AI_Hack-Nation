@@ -22,7 +22,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      "X-API-Key": API_KEY,
+      ...(API_KEY ? { "X-API-Key": API_KEY } : {}),
       ...(options?.headers ?? {}),
     },
   });

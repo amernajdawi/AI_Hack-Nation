@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ProtocolStep(BaseModel):
@@ -21,6 +21,14 @@ class Material(BaseModel):
     quantity: str = ""
     unit: str = ""
     estimated_cost_usd: float = 0.0
+
+    @field_validator("quantity", "catalog_number", "supplier", "unit", mode="before")
+    @classmethod
+    def coerce_to_str(cls, v: object) -> str:
+        """LLMs sometimes return numeric values for quantity — coerce everything to str."""
+        if v is None:
+            return ""
+        return str(v)
 
 
 class BudgetLineItem(BaseModel):

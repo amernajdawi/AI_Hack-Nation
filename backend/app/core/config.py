@@ -24,7 +24,7 @@ class AppConfig(BaseModel):
 
 class LLMConfig(BaseModel):
     model: str = "gpt-4.1"
-    temperature: float = 0.2
+    temperature: float = 0.0
     max_tokens: int = 8192
     embedding_model: str = "text-embedding-3-small"
 
@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     admin_api_key: SecretStr
     anthropic_api_key: SecretStr | None = None
     semantic_scholar_api_key: str = ""
+    tavily_api_key: str = ""
     log_level: str = "INFO"
 
     app: AppConfig = AppConfig(**_yaml_data.get("app", {}))

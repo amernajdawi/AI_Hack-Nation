@@ -19,9 +19,17 @@ async def run_literature_search(
     from app.domains.literature_search.providers.semantic_scholar import (
         SemanticScholarProvider,
     )
+    from app.domains.literature_search.providers.tavily import TavilyProvider
     from app.domains.literature_search.repository import MongoLiteratureRepository
     from app.domains.literature_search.service import LiteratureSearchService
+    from app.domains.question_analysis.models import ExperimentStatus
     from app.shared.llm import LiteLLMGateway
+
+    # Mark as in-progress so the frontend knows to keep polling
+    await db["experiments"].update_one(
+        {"_id": experiment_id},
+        {"$set": {"status": ExperimentStatus.SEARCHING.value}},
+    )
 
     settings = get_settings()
     repo = MongoLiteratureRepository(db)
@@ -29,8 +37,17 @@ async def run_literature_search(
     providers = [
         SemanticScholarProvider(api_key=settings.semantic_scholar_api_key),
         ArXivProvider(),
+        TavilyProvider(api_key=settings.tavily_api_key),
     ]
     service = LiteratureSearchService(repository=repo, providers=providers, llm=llm)
-    await service.run_novelty_check(
-        experiment_id=experiment_id, query=query, domain=domain
-    )
+    try:
+        await service.run_novelty_check(
+            experiment_id=experiment_id, query=query, domain=domain
+        )
+    except Exception:
+        logger.exception("Literature search failed", extra={"experiment_id": experiment_id})
+        await db["experiments"].update_one(
+            {"_id": experiment_id},
+            {"$set": {"status": ExperimentStatus.FAILED.value,
+                      "error_message": "Literature search failed. Please try again."}},
+        )

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -41,6 +41,11 @@ const SEARCH_STEPS: PipelineStep[] = [
     label: "Querying arXiv",
     detail: "Searching preprint repository for recent work",
     durationMs: 2200,
+  },
+  {
+    label: "Querying Tavily web search",
+    detail: "Scanning scientific web sources for related work",
+    durationMs: 2000,
   },
   {
     label: "Scoring relevance with LLM",
@@ -87,17 +92,23 @@ export function Phase2LiteratureSearch() {
     useExperimentStore();
 
   const triggerMutation = useTriggerNoveltyCheck(experimentId);
-  const { data: noveltyData } = useNoveltyResult(experimentId);
+  useNoveltyResult(experimentId);
+
+  // Prevent double-fire: once clicked, lock the button until result or error arrives
+  const [fired, setFired] = useState(false);
 
   const isSearching = status === "searching";
   const isFailed = status === "failed";
   const hasDone = !!noveltyResult;
-  const errorMessage = (noveltyData as { error?: string } | undefined)?.error ?? triggerMutation.error?.message;
+  const errorMessage = triggerMutation.error?.message;
 
   const handleTrigger = useCallback(() => {
-    if (!experimentId || triggerMutation.isPending) return;
-    triggerMutation.mutate();
-  }, [experimentId, triggerMutation]);
+    if (!experimentId || triggerMutation.isPending || fired) return;
+    setFired(true);
+    triggerMutation.mutate(undefined, {
+      onError: () => setFired(false),
+    });
+  }, [experimentId, triggerMutation, fired]);
 
   if (!experimentId || !analysis) {
     return (
@@ -160,6 +171,7 @@ export function Phase2LiteratureSearch() {
               className="flex-1"
               onClick={handleTrigger}
               disabled={
+                fired ||
                 triggerMutation.isPending ||
                 isSearching ||
                 status === "pending" ||

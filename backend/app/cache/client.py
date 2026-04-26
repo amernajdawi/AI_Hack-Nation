@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 
@@ -14,6 +15,11 @@ _redis: aioredis.Redis | None = None
 # TTL constants (seconds)
 _SEARCH_CACHE_TTL = 3600      # novelty check results — 1 hour
 _IDEMPOTENCY_TTL = 86_400     # idempotency keys — 24 hours
+
+
+def _content_hash(text: str) -> str:
+    """Short, stable SHA-256 hex digest of arbitrary text."""
+    return hashlib.sha256(text.strip().lower().encode()).hexdigest()[:24]
 
 
 async def open_redis() -> None:
@@ -82,6 +88,134 @@ async def invalidate_novelty(experiment_id: str) -> None:
         await get_redis().delete(_search_key(experiment_id))
     except Exception as exc:
         logger.warning("Redis cache invalidation failed: %s", exc)
+
+
+# ── Content-addressed novelty cache (by question text) ─────────────────────────
+
+_SEARCH_CONTENT_PREFIX = "search_content"
+_SEARCH_CONTENT_TTL = 86_400 * 3  # 3 days
+
+
+def _search_content_key(query: str) -> str:
+    return f"{_SEARCH_CONTENT_PREFIX}:{_content_hash(query)}"
+
+
+async def get_cached_novelty_by_content(query: str) -> dict | None:
+    """Return cached novelty for a query text regardless of experiment_id."""
+    try:
+        raw = await get_redis().get(_search_content_key(query))
+        return json.loads(raw) if raw else None
+    except Exception as exc:
+        logger.warning("Content novelty cache read failed: %s", exc)
+        return None
+
+
+async def set_cached_novelty_by_content(query: str, result: dict) -> None:
+    """Cache novelty result by question text so repeat questions are instant."""
+    try:
+        await get_redis().set(
+            _search_content_key(query),
+            json.dumps(result),
+            ex=_SEARCH_CONTENT_TTL,
+        )
+    except Exception as exc:
+        logger.warning("Content novelty cache write failed: %s", exc)
+
+
+# ── Plan cache ─────────────────────────────────────────────────────────────────
+
+_PLAN_PREFIX = "plan"
+_PLAN_CACHE_TTL = 86_400 * 7   # 7 days
+
+
+def _plan_key(experiment_id: str) -> str:
+    return f"{_PLAN_PREFIX}:{experiment_id}"
+
+
+async def get_cached_plan(experiment_id: str) -> dict | None:
+    """Return a cached plan or None on miss / Redis unavailability."""
+    try:
+        raw = await get_redis().get(_plan_key(experiment_id))
+        return json.loads(raw) if raw else None
+    except Exception as exc:
+        logger.warning("Plan cache read failed: %s", exc)
+        return None
+
+
+async def set_cached_plan(experiment_id: str, plan: dict) -> None:
+    """Cache a generated plan. Silent on Redis failure."""
+    try:
+        await get_redis().set(
+            _plan_key(experiment_id),
+            json.dumps(plan),
+            ex=_PLAN_CACHE_TTL,
+        )
+    except Exception as exc:
+        logger.warning("Plan cache write failed: %s", exc)
+
+
+# ── Content-addressed plan cache (by question context) ─────────────────────────
+
+_PLAN_CONTENT_PREFIX = "plan_content"
+_PLAN_CONTENT_TTL = 86_400 * 7  # 7 days
+
+
+def _plan_content_key(context: str) -> str:
+    return f"{_PLAN_CONTENT_PREFIX}:{_content_hash(context)}"
+
+
+async def get_cached_plan_by_content(context: str) -> dict | None:
+    """Return a cached plan for the same question context, regardless of experiment_id."""
+    try:
+        raw = await get_redis().get(_plan_content_key(context))
+        return json.loads(raw) if raw else None
+    except Exception as exc:
+        logger.warning("Content plan cache read failed: %s", exc)
+        return None
+
+
+async def set_cached_plan_by_content(context: str, plan: dict) -> None:
+    """Cache a plan by question context so repeat questions return instantly."""
+    try:
+        await get_redis().set(
+            _plan_content_key(context),
+            json.dumps(plan),
+            ex=_PLAN_CONTENT_TTL,
+        )
+    except Exception as exc:
+        logger.warning("Content plan cache write failed: %s", exc)
+
+
+# ── Tavily research cache (by experiment context hash) ────────────────────────
+
+_TAVILY_PREFIX = "tavily_research"
+_TAVILY_TTL = 86_400 * 7  # 7 days — web prices/protocols don't change fast
+
+
+def _tavily_key(context: str) -> str:
+    return f"{_TAVILY_PREFIX}:{_content_hash(context)}"
+
+
+async def get_cached_tavily_research(context: str) -> dict | None:
+    """Return cached Tavily research for a context, or None on miss."""
+    try:
+        raw = await get_redis().get(_tavily_key(context))
+        return json.loads(raw) if raw else None
+    except Exception as exc:
+        logger.warning("Tavily research cache read failed: %s", exc)
+        return None
+
+
+async def set_cached_tavily_research(context: str, research: dict) -> None:
+    """Cache Tavily research results so identical contexts skip the web search."""
+    try:
+        await get_redis().set(
+            _tavily_key(context),
+            json.dumps(research),
+            ex=_TAVILY_TTL,
+        )
+    except Exception as exc:
+        logger.warning("Tavily research cache write failed: %s", exc)
 
 
 # ── Idempotency key cache ──────────────────────────────────────────────────────

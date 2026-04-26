@@ -146,6 +146,33 @@ export interface ErrorEvent {
 
 export type StreamEvent = PingEvent | StatusEvent | PlanReadyEvent | ErrorEvent;
 
+// ── Feedback / Scientist Review ────────────────────────────────────────────────
+
+export type ReviewStatus = "approved" | "flagged" | "needs_correction";
+
+export interface ReviewItem {
+  section: string;
+  original: Record<string, unknown>;
+  annotation: string;
+  status: ReviewStatus;
+}
+
+export interface SubmitFeedbackRequest {
+  domain: string;
+  experiment_type: string;
+  corrections: {
+    section: string;
+    original: Record<string, unknown>;
+    corrected: Record<string, unknown>;
+    annotation: string;
+  }[];
+}
+
+export interface FeedbackResponse {
+  correction_id: string;
+  experiment_id: string;
+}
+
 // ── API Errors ─────────────────────────────────────────────────────────────────
 
 export interface ProblemDetail {

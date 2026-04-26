@@ -43,5 +43,5 @@ class SpecialistNode:
                 ),
             }
         )
-        raw = await self.llm.complete(messages=messages, temperature=0.1)
+        raw = await self.llm.complete(messages=messages, temperature=0.0)
         return {"specialist_id": self.specialist_id, "output": raw}

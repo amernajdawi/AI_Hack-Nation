@@ -17,15 +17,18 @@ export function useTriggerPlanGeneration(experimentId: string | null) {
 
 export function usePlan(experimentId: string | null) {
   const { setPlan } = useExperimentStore();
-  return useQuery<PlanResponse>({
+
+  const query = useQuery<PlanResponse>({
     queryKey: ["plan", experimentId],
     queryFn: () => api.get<PlanResponse>(`/experiments/${experimentId}/plan`),
     enabled: !!experimentId,
-    select: (data) => {
-      if (data.plan) setPlan(data.plan);
-      return data;
-    },
   });
+
+  useEffect(() => {
+    if (query.data?.plan) setPlan(query.data.plan);
+  }, [query.data, setPlan]);
+
+  return query;
 }
 
 export interface StreamState {

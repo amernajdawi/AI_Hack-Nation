@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import { useExperimentStore } from "@/store/experimentStore";
@@ -16,18 +17,21 @@ export function useTriggerNoveltyCheck(experimentId: string | null) {
 export function useNoveltyResult(experimentId: string | null) {
   const { setNoveltyResult } = useExperimentStore();
 
-  return useQuery<NoveltyCheckResponse>({
+  const query = useQuery<NoveltyCheckResponse>({
     queryKey: ["novelty", experimentId],
     queryFn: () => api.get<NoveltyCheckResponse>(`/experiments/${experimentId}/search`),
     enabled: !!experimentId,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      if (!status || status === "searching") return 500;
+    refetchInterval: (query: { state: { data?: NoveltyCheckResponse | null } }) => {
+      const data = query.state.data;
+      // Stop if novelty arrived or the experiment failed — otherwise keep polling
+      if (!data || (!data.novelty && data.status !== "failed")) return 1000;
       return false;
     },
-    select: (data) => {
-      if (data.novelty) setNoveltyResult(data.novelty);
-      return data;
-    },
   });
+
+  useEffect(() => {
+    if (query.data?.novelty) setNoveltyResult(query.data.novelty);
+  }, [query.data, setNoveltyResult]);
+
+  return query;
 }

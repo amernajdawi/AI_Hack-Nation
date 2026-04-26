@@ -33,6 +33,6 @@ async def timeline_builder(steps: list[dict], llm: LiteLLMGateway) -> list[dict]
                 "content": _PROMPT.format(steps=json.dumps(steps, indent=2)),
             }
         ],
-        temperature=0.1,
+        temperature=0.0,
     )
     return json.loads(raw.strip())

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { v4 as uuidv4 } from "uuid";
 import { api } from "@/lib/apiClient";
@@ -22,19 +23,24 @@ export function useCreateExperiment() {
 export function useExperiment(experimentId: string | null) {
   const { setStatus, setAnalysis } = useExperimentStore();
 
-  return useQuery<ExperimentResponse>({
+  const query = useQuery<ExperimentResponse>({
     queryKey: ["experiment", experimentId],
     queryFn: () => api.get<ExperimentResponse>(`/experiments/${experimentId}`),
     enabled: !!experimentId,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      if (!status || status === "pending" || status === "analysing") return 500;
+      const activeStatuses = ["pending", "analysing", "searching", "generating"];
+      if (!status || activeStatuses.includes(status)) return 500;
       return false;
     },
-    select: (data) => {
-      setStatus(data.status);
-      if (data.question) setAnalysis(data.question);
-      return data;
-    },
   });
+
+  useEffect(() => {
+    if (query.data) {
+      setStatus(query.data.status);
+      if (query.data.question) setAnalysis(query.data.question);
+    }
+  }, [query.data, setStatus, setAnalysis]);
+
+  return query;
 }
